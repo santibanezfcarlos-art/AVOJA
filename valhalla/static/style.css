@@ -293,3 +293,61 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
   .meta-consent-actions{margin-top:12px}
   .meta-consent-actions button{flex:1}
 }
+
+.flash-banner {
+  margin-bottom: 12px;
+}
+
+.flash-promotion {
+  width: min(540px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: clamp(16px, 4vw, 32px);
+  border: 1px solid #e0e4d8;
+  border-radius: 22px;
+  background: #f6f5ec;
+  color: #173e35;
+  text-align: center;
+  box-shadow: 0 20px 65px #0b262667;
+}
+
+.flash-promotion::backdrop { background: #10232099; }
+.flash-close {
+  position: absolute;
+  top: 9px;
+  right: 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 28px;
+  cursor: pointer;
+}
+
+.flash-logo {
+  width: 98px;
+  height: 86px;
+  object-fit: contain;
+  filter: brightness(0) saturate(100%) invert(20%) sepia(24%) saturate(1057%) hue-rotate(118deg);
+}
+
+.flash-promotion .eyebrow { margin: 6px 0 14px; letter-spacing: .2em; }
+.flash-promotion h2 {
+  margin: 0;
+  padding: 15px 8px;
+  background: #d4e2b6;
+  clip-path: polygon(0 0,100% 0,96% 50%,100% 100%,0 100%,4% 50%);
+  font: bold clamp(26px, 6.4vw, 48px)/1 Georgia, serif;
+}
+
+.flash-plan { margin: 14px 0 9px; font: italic clamp(24px, 6vw, 39px) Georgia, serif; }
+.flash-price { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; }
+.flash-price del { color: #626760; font-size: clamp(18px, 4vw, 28px); }
+.flash-price strong { border-radius: 40px; padding: 5px 13px; background: #173e35; color: #fffdf4; font: bold clamp(28px, 7vw, 44px) Georgia, serif; }
+.flash-unit { margin: 10px 0; font-weight: 700; }
+.flash-unit small { font-weight: 400; }
+.flash-benefits { display: grid; grid-template-columns: repeat(3, 1fr); padding: 0; margin: 16px 0; list-style: none; }
+.flash-benefits li { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: clamp(11px, 2.3vw, 15px); font-weight: 700; line-height: 1.2; }
+.flash-benefits li + li { border-left: 1px solid #a2b295; }
+.flash-benefits svg { width: clamp(19px, 5vw, 32px); flex: none; }
+.flash-deadline { margin: 0 0 12px; padding: 7px; border-radius: 12px; background: #e1ebcd; font-size: .86rem; font-weight: 700; }
+.flash-buy { min-height: 44px; }

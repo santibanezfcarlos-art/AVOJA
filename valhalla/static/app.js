@@ -294,6 +294,89 @@ function bindWelcomeCarousel() {
   carousel.querySelectorAll('[data-slide]').forEach(button=>button.onclick=()=>show(Number(button.dataset.slide)));
   carousel.onkeydown=event=>{if(event.key==='ArrowRight'){event.preventDefault();show(index+1);}if(event.key==='ArrowLeft'){event.preventDefault();show(index-1);}};
 }
+let publicPromotion = null;
+const promotionIntent = 'valhalla-black-monday-checkout';
+const promotionSeen = 'valhalla-black-monday-seen';
+
+function activePromotion(offer) {
+  return offer && Date.now() < Date.parse(offer.ends_at);
+}
+
+function showBlackMonday(offer, anchor) {
+  if (!activePromotion(offer) || !anchor) return;
+  const banner = document.createElement('button');
+  banner.type = 'button';
+  banner.className = 'btn secondary full flash-banner';
+  banner.textContent = 'Black Monday · 30 horas por $99.990';
+  anchor.prepend(banner);
+
+  banner.onclick = () => {
+    if (!activePromotion(offer)) { banner.remove(); return; }
+    const dialog = document.createElement('dialog');
+    dialog.className = 'flash-promotion';
+    dialog.setAttribute('aria-labelledby', 'flash-title');
+    const icon = path => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+    const calendar = icon('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>');
+    const pig = icon('<path d="M5 10 4 7l4 1a8 8 0 0 1 10 3l3 1v4h-3l-2 3h-3v-2H9v2H6l-1-3a4 4 0 0 1 0-6Zm2 2h.01M11 5h3M19 11l2-2"/>');
+    const infinity = icon('<path d="M12 12c-2-3-4-5-6-5a5 5 0 0 0 0 10c2 0 4-2 6-5s4-5 6-5a5 5 0 0 1 0 10c-2 0-4-2-6-5Z"/>');
+    dialog.innerHTML = `
+      <button class="flash-close" aria-label="Cerrar promoción">×</button>
+      <img class="flash-logo" src="/images/valhalla-logo.png" alt="Valhalla Office">
+      <p class="eyebrow">BLACK MONDAY</p>
+      <h2 id="flash-title">AHORRA $45.000</h2>
+      <p class="flash-plan">30 horas de box</p>
+      <p class="flash-price"><del>$144.990</del> <strong>$99.990</strong></p>
+      <p class="flash-unit">$3.333 por hora <small>· Sesiones de 55 minutos</small></p>
+      <ul class="flash-benefits">
+        <li>${calendar}<span>30 horas<br>de box</span></li>
+        <li>${pig}<span>Ahorras<br>$45.000</span></li>
+        <li>${infinity}<span>Horas sin<br>vencimiento</span></li>
+      </ul>
+      <p class="flash-deadline">Hasta el martes 1 de diciembre a las 23:59</p>
+      <button type="button" class="btn full flash-buy">Comprar 30 horas →</button>`;
+    document.body.append(dialog);
+    dialog.querySelector('.flash-close').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.querySelector('.flash-buy').onclick = async () => {
+      dialog.close();
+      if (!activePromotion(offer)) { banner.remove(); toast('La promoción terminó.'); return; }
+      sessionStorage.setItem(promotionIntent, '1');
+      if (state) {
+        try { await reload(); } catch (error) { toast(error.message); }
+      } else {
+        document.querySelector('#auth-form input[name="email"]')?.focus();
+        toast('Inicia sesión o regístrate para comprar las 30 horas.');
+      }
+    };
+    dialog.showModal();
+  };
+
+  if (!sessionStorage.getItem(promotionSeen) && !sessionStorage.getItem(promotionIntent)) {
+    sessionStorage.setItem(promotionSeen, '1');
+    banner.click();
+  }
+}
+
+function pendingBlackMonday() {
+  if (!sessionStorage.getItem(promotionIntent) || adminMode()) return false;
+  if (!activePromotion(state.promotion)) {
+    sessionStorage.removeItem(promotionIntent);
+    toast('La promoción Black Monday ya no está disponible.');
+    return false;
+  }
+  if (state.user.profile_required) return false;
+  view = 'packages';
+  return Boolean(state.user.email_verified);
+}
+
+function finishBlackMonday(openCheckout) {
+  if (!openCheckout) return;
+  const plan = state.catalog.find(item => item.promotion);
+  if (!plan) return;
+  sessionStorage.removeItem(promotionIntent);
+  purchaseModal(plan);
+}
+
 function auth(register = false, administrator = false) {
   adminData=null;
   multiBooking=false;selectedBookings=[];menuScrollLeft=0;
@@ -312,6 +395,7 @@ function auth(register = false, administrator = false) {
     <div class="demo-access"><strong>Elige tu acceso</strong><p class="muted">Cada persona utiliza su propia cuenta. No hay accesos automáticos.</p><div class="row"><button class="btn secondary small" id="professional-access">Acceso profesional</button><button class="btn ghost small" id="administrator-access">Acceso administrador</button></div></div></div></section></div>${gallerySection()}`;
   bindGallery();
   bindWelcomeCarousel();
+  if (!administrator) showBlackMonday(publicPromotion, document.querySelector('.auth-inner'));
   const googleButton=document.querySelector('#google-access');if(googleButton)googleButton.onclick=()=>continueWithGoogle();
   const microsoftButton=document.querySelector('#microsoft-access');if(microsoftButton)microsoftButton.onclick=()=>continueWithMicrosoft();
   const forgot=document.querySelector('#forgot-password');if(forgot)forgot.onclick=()=>passwordRecovery(false,administrator);
@@ -331,7 +415,9 @@ async function reload() {
   applyBookingsDeepLink();
   if(adminMode()) { adminData=await api('admin');view='admin'; }
   else if(view==='admin') view='overview';
+  const openCheckout = pendingBlackMonday();
   await render();
+  finishBlackMonday(openCheckout);
 }
 const navigationIcons={
   "overview": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9.5 20v-7h5v7\"/></svg>",
@@ -596,7 +682,7 @@ function purchaseModal(plan, resumeId=null){
   let quotedPrice=shownPrice;
   const key=crypto.randomUUID();
   const acceptance=()=>({accepted:document.querySelector('#purchase-rules-accepted')?.checked===true,version:rules.version});
-  showModal(live?(validation?'Validación de producción · $50':'Comprar horas · Webpay'):bank?'Comprar plan · Webpay de pruebas':'Solicitar paquete',`<p>${validation?'Compra de validación · no acredita sesiones':plan.hours+' sesiones'} · ${money(shownPrice)}. ${live?'Se realizará un cobro real con tu tarjeta.':bank?'Continuarás al sitio de pruebas de Transbank. No habrá cargos reales.':'Esta operación es simulada y no genera un cobro real.'}</p><section class="purchase-rules" aria-label="Normas de uso"><h3>Normas de Valhalla Office</h3><ol>${rules.items.map(item=>`<li><strong>${escapeHTML(item.title)}</strong><p>${escapeHTML(item.text)}</p></li>`).join('')}</ol><p><a href="/normas" target="_blank" rel="noopener">Abrir las normas en otra pestaña</a></p></section><label class="identity-confirmation"><input type="checkbox" id="purchase-rules-accepted">He leído y acepto las 12 normas de uso de Valhalla Office para esta compra.</label><section class="discount-checkout"><h3>¿Tienes un código de descuento?</h3>${validation?'<p>La validación tiene un monto fijo de $50 y no admite descuentos.</p>':resumeId?'<p>Esta compra conserva el precio y el código con los que fue iniciada.</p>':'<label>Agrega tu código antes de comprar<input id="purchase-discount-code" maxlength="40" autocomplete="off" placeholder="Ej. BIENVENIDA20"></label><button type="button" class="btn secondary" id="apply-discount">Aplicar código</button>'}<p id="discount-result" role="status" aria-live="polite">${appliedCode?`Código ${escapeHTML(appliedCode)} aplicado. `:''}Total a pagar: <strong>${money(shownPrice)}</strong></p><p class="error" id="discount-error" role="alert"></p></section>`,live?(validation?'Pagar $50 con tarjeta real':'Pagar con Webpay'):bank?'Ir a Webpay de pruebas':'Solicitar sin cobro',async()=>{
+  showModal(live?(validation?'Validación de producción · $50':'Comprar horas · Webpay'):bank?'Comprar plan · Webpay de pruebas':'Solicitar paquete',`<p>${validation?'Compra de validación · no acredita sesiones':plan.hours+' sesiones'} · ${money(shownPrice)}. ${live?'Se realizará un cobro real con tu tarjeta.':bank?'Continuarás al sitio de pruebas de Transbank. No habrá cargos reales.':'Esta operación es simulada y no genera un cobro real.'}</p><section class="purchase-rules" aria-label="Normas de uso"><h3>Normas de Valhalla Office</h3><ol>${rules.items.map(item=>`<li><strong>${escapeHTML(item.title)}</strong><p>${escapeHTML(item.text)}</p></li>`).join('')}</ol><p><a href="/normas" target="_blank" rel="noopener">Abrir las normas en otra pestaña</a></p></section><label class="identity-confirmation"><input type="checkbox" id="purchase-rules-accepted">He leído y acepto las 12 normas de uso de Valhalla Office para esta compra.</label><section class="discount-checkout"><h3>¿Tienes un código de descuento?</h3>${validation?'<p>La validación tiene un monto fijo de $50 y no admite descuentos.</p>':plan.promotion&&!resumeId?'<p>El precio Black Monday se aplica automáticamente.</p>':resumeId?'<p>Esta compra conserva el precio y el código con los que fue iniciada.</p>':'<label>Agrega tu código antes de comprar<input id="purchase-discount-code" maxlength="40" autocomplete="off" placeholder="Ej. BIENVENIDA20"></label><button type="button" class="btn secondary" id="apply-discount">Aplicar código</button>'}<p id="discount-result" role="status" aria-live="polite">${appliedCode?`Código ${escapeHTML(appliedCode)} aplicado. `:''}Total a pagar: <strong>${money(shownPrice)}</strong></p><p class="error" id="discount-error" role="alert"></p></section>`,live?(validation?'Pagar $50 con tarjeta real':'Pagar con Webpay'):bank?'Ir a Webpay de pruebas':'Solicitar sin cobro',async()=>{
     const input=document.querySelector('#purchase-discount-code');if(input&&input.value.trim().toUpperCase()!==appliedCode)throw new Error('Aplica el código para revisar el precio antes de comprar, o deja el campo vacío.');
     const rules_acceptance=acceptance();if(!rules_acceptance.accepted)throw new Error('Debes aceptar las normas para continuar.');
     if(bank)sendToWebpay(await api('webpay/create',{catalog_id:plan.id,idempotency_key:key,rules_acceptance,discount_code:appliedCode,expected_price:quotedPrice,resume_payment_id:resumeId}),quotedPrice,plan.hours);
@@ -1011,8 +1097,8 @@ async function startApp() {
   if(emailConfirmationToken){emailConfirmation();return;}
   const providers=await Promise.all([api('google/config').catch(()=>({enabled:false})),api('microsoft/config').catch(()=>({enabled:false}))]);
   googleEnabled=Boolean(providers[0].enabled);microsoftEnabled=Boolean(providers[1].enabled);
-  try {const gallery=await api('gallery');officeGallery=gallery.groups||[];galleryCatalog=gallery.catalog||[];}catch{officeGallery=[];galleryCatalog=[];}
-  try{const data=await api('me');state=data;window.valhallaMeta?.trackApprovedReturn(data,paymentResult);selectedDate=data.earliest_booking_date||data.today;if(paymentReturn){view='packages';toast('Consulta el estado actualizado de tu compra en Comprar horas.');}if(googleResult==='profile_required'||microsoftResult==='profile_required')view='profile';if(hasManagementAccess()){adminData=await api('admin');view='admin';selectedDate=data.today;}applyBookingsDeepLink();await render();}
+  try {const gallery=await api('gallery');officeGallery=gallery.groups||[];galleryCatalog=gallery.catalog||[];publicPromotion=gallery.promotion;}catch{officeGallery=[];galleryCatalog=[];}
+  try{const data=await api('me');state=data;window.valhallaMeta?.trackApprovedReturn(data,paymentResult);selectedDate=data.earliest_booking_date||data.today;if(paymentReturn){view='packages';toast('Consulta el estado actualizado de tu compra en Comprar horas.');}if(googleResult==='profile_required'||microsoftResult==='profile_required')view='profile';if(hasManagementAccess()){adminData=await api('admin');view='admin';selectedDate=data.today;}applyBookingsDeepLink();const openCheckout = !paymentReturn && pendingBlackMonday();await render();finishBlackMonday(openCheckout);if(!paymentReturn&&!adminMode()&&!openCheckout&&!state.user.profile_required)showBlackMonday(state.promotion,document.querySelector('#content'));}
   catch{auth(false,googleResult==='admin_password'||microsoftResult==='admin_password');}
   const googleMessages={success:'Ingresaste con Google.',profile_required:'Completa tu profesión o especialidad en Mi perfil. Para reservar también necesitas tu identidad validada y saldo.',link_required:'Ya existe una cuenta con ese correo. Ingresa con tu contraseña y selecciona Mi perfil → Vincular Google. Si la olvidaste, puedes recuperarla.',cancelled:'Se canceló el acceso con Google. Puedes volver a intentarlo.',admin_password:'La administración requiere tu contraseña privada. Google está disponible para cuentas profesionales.',error:'No se pudo completar el acceso con Google. Vuelve a intentarlo desde el inicio.'};
   if(googleResult&&googleMessages[googleResult])toast(googleMessages[googleResult]);

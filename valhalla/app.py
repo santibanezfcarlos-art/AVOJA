@@ -29,6 +29,16 @@ from rules import purchase_rules, validate_acceptance, RULES_VERSION, RULES_TEXT
 ROOT = Path(__file__).resolve().parent
 CHILE = ZoneInfo('America/Santiago')
 CATALOG = {'1': (1, 5990), '5': (5, 28990), '10': (10, 54990), '30': (30, 144990), '60': (60, 254990), '100': (100, 364990), '200': (200, 599990)}
+BLACK_MONDAY_START = datetime(2026, 11, 30, tzinfo=ZoneInfo('America/Santiago'))
+BLACK_MONDAY_END = datetime(2026, 12, 2, tzinfo=ZoneInfo('America/Santiago'))
+BLACK_MONDAY_PRICE = 99990
+
+
+def black_monday_offer():
+    if BLACK_MONDAY_START <= now() < BLACK_MONDAY_END:
+        return {'id': '30', 'price': BLACK_MONDAY_PRICE, 'ends_at': BLACK_MONDAY_END.isoformat()}
+    return None
+
 SESSION_MINUTES = 55
 OPENING_HOUR = 7
 CLOSING_HOUR = 23
@@ -928,11 +938,16 @@ class Store:
         if row['role']=='professional' and not 2 <= len(row['specialty'].strip()) <= 100:
             raise Problem('Completa tu profesión o especialidad en Mi perfil antes de reservar.', 403)
 
-    def discount_quote(self, c, catalog, code=''):
+    def discount_quote(self, c, catalog, code='', *, live_sale=False):
         if str(catalog) not in CATALOG:raise Problem('Plan inválido.')
         if not isinstance(code,str):raise Problem('Código inválido.')
         code=code.strip().upper()
         price=CATALOG[str(catalog)][1];percent=0
+        if live_sale and str(catalog) == '30' and black_monday_offer():
+            if code:
+                raise Problem('Esta promoción ya incluye el descuento.')
+            return {'code': '', 'percent': 0, 'original_price': price,
+                    'price': BLACK_MONDAY_PRICE, 'discount': price - BLACK_MONDAY_PRICE}
         if code:
             row=c.execute('SELECT * FROM discount_codes WHERE code=? AND active=1',(code,)).fetchone()
             if not row:raise Problem('El código de descuento no existe o está desactivado.')
@@ -1507,6 +1522,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', '0')
         self.end_headers()
 
+    def black_monday(self, sales_enabled=None):
+        offer = black_monday_offer()
+        webpay = getattr(self.server, 'webpay', None)
+        if not offer or getattr(webpay, 'mode', None) != 'production':
+            return None
+        if sales_enabled is None:
+            sales_enabled = webpay.live_configuration()['sales_enabled']
+        return offer if sales_enabled else None
+
     def do_GET(self):
         from urllib.parse import urlparse, parse_qs
         route = urlparse(self.path)
@@ -1557,13 +1581,19 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(raw)
                 return
             if route.path == '/api/gallery':
-                self.respond({'groups': gallery_items(), 'catalog': [{'hours': hours, 'price': price} for hours, price in CATALOG.values()]})
+                self.respond({'promotion': self.black_monday(), 'groups': gallery_items(), 'catalog': [{'hours': hours, 'price': price} for hours, price in CATALOG.values()]})
                 return
             user = self.server.store.session(self.cookie())
             if route.path == '/api/me':
                 data = self.server.store.state(user)
                 data['webpay_live_sales_enabled']=self.server.webpay.live_configuration()['sales_enabled'] if getattr(self.server,'webpay',None) else False
                 data['webpay_mode'] = getattr(getattr(self.server, 'webpay', None), 'mode', 'disabled')
+                data['promotion'] = self.black_monday(data['webpay_live_sales_enabled'])
+                if data['promotion']:
+                    for plan in data['catalog']:
+                        if plan['id'] == '30':
+                            plan['price'] = BLACK_MONDAY_PRICE
+                            plan['promotion'] = True
                 data['email_delivery_available'] = bool(getattr(self.server, 'email_delivery', None) and self.server.email_delivery.configured)
                 self.respond(data)
             elif route.path == '/api/admin/whatsapp':
@@ -1720,7 +1750,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise Problem('Utiliza Webpay para comprar este plan.',409)
                 result = store.buy(user['id'], body)
             elif self.path == '/api/discounts/quote':
-                with store.connection() as c:result=store.discount_quote(c,body.get('catalog_id'),body.get('discount_code',''))
+                with store.connection() as c:result=store.discount_quote(c,body.get('catalog_id'),body.get('discount_code',''), live_sale=bool(self.black_monday()))
                 self.respond(result);return
             elif self.path == '/api/admin/whatsapp/runner-connect':
                 self.admin(user)

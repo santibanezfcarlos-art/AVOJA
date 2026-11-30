@@ -69,6 +69,26 @@ class ProductionPayments(unittest.TestCase):
             self.assertEqual(json.loads(receipts[0]['payload'])['hours'],5)
             self.assertEqual(json.loads(receipts[0]['payload'])['source'],'production')
         with self.assertRaises(PaymentError):self.service.create(self.uid,'1','paused-live-purchase-12345',self.rules)
+    def test_black_monday_webpay_credits_thirty_hours_once(self):
+        self.enable()
+        from app import BLACK_MONDAY_END, BLACK_MONDAY_START
+        with patch('app.now', return_value=BLACK_MONDAY_START):
+            checkout = self.service.create(self.uid, '30', 'black-monday-order-12345', self.rules, '', 99990)
+            self.assertEqual(self.gateway.transactions[checkout['token']]['amount'], 99990)
+            with self.store.connection() as c:
+                package = c.execute('SELECT * FROM packages WHERE user_id=?', (self.uid,)).fetchone()
+                self.assertEqual((package['status'], package['remaining']), ('pending', 0))
+        with patch('app.now', return_value=BLACK_MONDAY_END):
+            with self.assertRaises(PaymentError):
+                self.service.create(self.uid, '30', 'black-monday-expired-12345', self.rules, '', 99990)
+            self.service.returned({'token_ws': checkout['token']})
+            self.service.returned({'token_ws': checkout['token']})
+            with self.store.connection() as c:
+                package = c.execute('SELECT * FROM packages WHERE user_id=?', (self.uid,)).fetchone()
+                self.assertEqual((package['status'], package['remaining'], package['price']), ('paid', 30, 99990))
+                receipts = c.execute("SELECT COUNT(*) FROM notification_outbox WHERE kind='hours_credited' AND user_id=?", (self.uid,))
+                self.assertEqual(receipts.fetchone()[0], 1)
+
     def test_abandoned_production_checkout_allows_new_purchase_and_late_payment_is_not_lost(self):
         self.enable()
         first=self.service.create(self.uid,'5','abandoned-first-live-12345',self.rules)

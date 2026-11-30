@@ -215,8 +215,8 @@ class PaymentService:
                 if not c.execute('SELECT 1 FROM purchase_acceptances WHERE package_id=?',(previous['package_id'],)).fetchone():
                     self.store.record_purchase_acceptance(c,uid,previous['package_id'],rules_acceptance)
                 return checkout
-            quote={'code':'','percent':0,'original_price':50,'price':50} if validation else self.store.discount_quote(c,catalog,discount_code);price=quote['price']
-            if expected_price is not None and expected_price!=price:raise PaymentError('El precio cambió. Aplica nuevamente el código antes de comprar.',409)
+            quote={'code':'','percent':0,'original_price':50,'price':50} if validation else self.store.discount_quote(c,catalog,discount_code, live_sale=self.mode == 'production');price=quote['price']
+            if expected_price is not None and expected_price!=price:raise PaymentError('El precio cambió. Cierra la ventana y actualiza la página antes de comprar.',409)
             # A new intent retires abandoned checkouts without deleting their bank ledger.
             # Archived attempts still reconcile and can credit a late authorization exactly once.
             for pending in c.execute("SELECT * FROM payment_attempts WHERE user_id=? AND environment=? AND state IN ('creating','ready','uncertain','review') AND archived=0",(uid,self.mode)).fetchall():
