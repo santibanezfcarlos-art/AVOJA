@@ -327,7 +327,7 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
   width: 98px;
   height: 86px;
   object-fit: contain;
-  filter: brightness(0) saturate(100%) invert(20%) sepia(24%) saturate(1057%) hue-rotate(118deg);
+  mix-blend-mode: multiply;
 }
 
 .flash-promotion .eyebrow { margin: 6px 0 14px; letter-spacing: .2em; }
