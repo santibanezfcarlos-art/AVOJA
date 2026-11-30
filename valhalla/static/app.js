@@ -302,7 +302,7 @@ function activePromotion(offer) {
   return offer && Date.now() < Date.parse(offer.ends_at);
 }
 
-function showBlackMonday(offer, anchor) {
+function showBlackMonday(offer, anchor, seenKey = promotionSeen) {
   if (!activePromotion(offer) || !anchor) return;
   const banner = document.createElement('button');
   banner.type = 'button';
@@ -351,10 +351,15 @@ function showBlackMonday(offer, anchor) {
     dialog.showModal();
   };
 
-  if (!sessionStorage.getItem(promotionSeen) && !sessionStorage.getItem(promotionIntent)) {
-    sessionStorage.setItem(promotionSeen, '1');
+  if (!sessionStorage.getItem(seenKey) && !sessionStorage.getItem(promotionIntent)) {
+    sessionStorage.setItem(seenKey, '1');
     banner.click();
   }
+}
+
+function showAccountBlackMonday(openCheckout) {
+  if (openCheckout || adminMode()) return;
+  showBlackMonday(state.promotion, document.querySelector('#content'), `${promotionSeen}:account:${state.user.id}`);
 }
 
 function pendingBlackMonday() {
@@ -404,12 +409,12 @@ function auth(register = false, administrator = false) {
   document.querySelector('#administrator-access').onclick = () => auth(false, true);
   document.querySelector('#auth-form').onsubmit = async event => {
     event.preventDefault(); const form=event.currentTarget, button=form.querySelector('button[type=submit]');button.disabled=true;
-    try { const credentials=Object.fromEntries(new FormData(form)); if(register&&credentials.password!==credentials.password_confirmation)throw new Error('Las contraseñas no coinciden.'); credentials.portal=administrator?'admin':'professional'; const result=await api(register?'register':'login', credentials); activeProfile=administrator?'admin':'professional'; view=administrator?'admin':'overview'; await reload(); if(result.email_verification?.message)toast(result.email_verification.message); }
+    try { const credentials=Object.fromEntries(new FormData(form)); if(register&&credentials.password!==credentials.password_confirmation)throw new Error('Las contraseñas no coinciden.'); credentials.portal=administrator?'admin':'professional'; const result=await api(register?'register':'login', credentials); activeProfile=administrator?'admin':'professional'; view=administrator?'admin':'overview'; await reload({ showPromotion: true }); if(result.email_verification?.message)toast(result.email_verification.message); }
     catch(e) { document.querySelector('#auth-error').textContent=e.message; }
     finally { button.disabled=false; }
   };
 }
-async function reload() {
+async function reload({ showPromotion = false } = {}) {
   state = await api('me');
   if (!selectedDate) selectedDate=state.earliest_booking_date||state.today;
   applyBookingsDeepLink();
@@ -418,6 +423,7 @@ async function reload() {
   const openCheckout = pendingBlackMonday();
   await render();
   finishBlackMonday(openCheckout);
+  if (showPromotion) showAccountBlackMonday(openCheckout);
 }
 const navigationIcons={
   "overview": "<svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.9\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9.5 20v-7h5v7\"/></svg>",
@@ -1098,7 +1104,7 @@ async function startApp() {
   const providers=await Promise.all([api('google/config').catch(()=>({enabled:false})),api('microsoft/config').catch(()=>({enabled:false}))]);
   googleEnabled=Boolean(providers[0].enabled);microsoftEnabled=Boolean(providers[1].enabled);
   try {const gallery=await api('gallery');officeGallery=gallery.groups||[];galleryCatalog=gallery.catalog||[];publicPromotion=gallery.promotion;}catch{officeGallery=[];galleryCatalog=[];}
-  try{const data=await api('me');state=data;window.valhallaMeta?.trackApprovedReturn(data,paymentResult);selectedDate=data.earliest_booking_date||data.today;if(paymentReturn){view='packages';toast('Consulta el estado actualizado de tu compra en Comprar horas.');}if(googleResult==='profile_required'||microsoftResult==='profile_required')view='profile';if(hasManagementAccess()){adminData=await api('admin');view='admin';selectedDate=data.today;}applyBookingsDeepLink();const openCheckout = !paymentReturn && pendingBlackMonday();await render();finishBlackMonday(openCheckout);if(!paymentReturn&&!adminMode()&&!openCheckout&&!state.user.profile_required)showBlackMonday(state.promotion,document.querySelector('#content'));}
+  try{const data=await api('me');state=data;window.valhallaMeta?.trackApprovedReturn(data,paymentResult);selectedDate=data.earliest_booking_date||data.today;if(paymentReturn){view='packages';toast('Consulta el estado actualizado de tu compra en Comprar horas.');}if(googleResult==='profile_required'||microsoftResult==='profile_required')view='profile';if(hasManagementAccess()){adminData=await api('admin');view='admin';selectedDate=data.today;}applyBookingsDeepLink();const openCheckout = !paymentReturn && pendingBlackMonday();await render();finishBlackMonday(openCheckout);if(!paymentReturn)showAccountBlackMonday(openCheckout);}
   catch{auth(false,googleResult==='admin_password'||microsoftResult==='admin_password');}
   const googleMessages={success:'Ingresaste con Google.',profile_required:'Completa tu profesión o especialidad en Mi perfil. Para reservar también necesitas tu identidad validada y saldo.',link_required:'Ya existe una cuenta con ese correo. Ingresa con tu contraseña y selecciona Mi perfil → Vincular Google. Si la olvidaste, puedes recuperarla.',cancelled:'Se canceló el acceso con Google. Puedes volver a intentarlo.',admin_password:'La administración requiere tu contraseña privada. Google está disponible para cuentas profesionales.',error:'No se pudo completar el acceso con Google. Vuelve a intentarlo desde el inicio.'};
   if(googleResult&&googleMessages[googleResult])toast(googleMessages[googleResult]);
