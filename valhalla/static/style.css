@@ -487,7 +487,7 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
 
 .gallery-plan-promo td { background: #e9f1e4; }
 .gallery-plan-promo-label { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; margin-left: 4px; }
-.gallery-plan-promo-label img { display: block; }
+.gallery-plan-promo-label img { display: block; width: 44px; height: 44px; object-fit: contain; }
 .gallery-plan-promo-label span {
   padding: 2px 7px;
   border-radius: 999px;
