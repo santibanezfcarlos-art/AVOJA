@@ -444,3 +444,43 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
   height: auto;
   filter: drop-shadow(4px 6px 4px #16231845);
 }
+
+.welcome-layout .auth-story {
+  justify-content: center;
+  padding-block: clamp(16px, 3vh, 32px);
+  gap: clamp(16px, 3.1vh, 32px);
+}
+.welcome-layout .auth-story > .brand { width: 172px; height: 126px; }
+.welcome-layout .auth-story .brand img { width: 200px; height: 200px; top: -36px; left: -14px; }
+.welcome-layout .welcome-story-body {
+  display: grid;
+  justify-items: center;
+  gap: clamp(18px, 3.5vh, 36px);
+}
+.welcome-layout .auth-story h1 {
+  margin: 0;
+  font-size: clamp(1.45rem, 2.35vw, 2.65rem);
+  line-height: 1.12;
+}
+.welcome-layout .welcome-carousel { width: 100%; max-width: 560px; }
+.welcome-layout .welcome-photo-frame img { height: clamp(160px, 34vh, 350px); }
+.welcome-layout .welcome-photo-caption { padding: 7px 14px 0; }
+.welcome-layout .welcome-photo-caption .eyebrow { display: none; }
+.welcome-layout .welcome-carousel-controls { padding-bottom: 3px; }
+.welcome-layout .welcome-dots button { height: 28px; }
+.welcome-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.welcome-actions .btn { border-color: #c4d9cc; color: #f7f8f2; }
+.welcome-layout .auth-form { padding: clamp(18px, 4vh, 40px) clamp(22px, 6vw, 100px); }
+.welcome-layout .auth-inner { max-width: 480px; }
+.welcome-signup { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px 16px; font-size: .88rem; font-weight: 650; }
+.welcome-layout .auth-inner h2 { margin: clamp(16px, 3vh, 26px) 0 12px; font-size: clamp(1rem, 1.6vw, 1.35rem); }
+.welcome-layout .auth-inner h2 span { font-weight: 500; }
+.welcome-layout .auth-inner .form-stack { gap: 12px; margin-top: 14px; }
+.welcome-layout #auth-error:empty { display: none; }
+.welcome-layout #forgot-password { display: block; margin: 8px auto 0; }
+.welcome-admin { display: flex; justify-content: center; border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+@media (max-width: 720px) {
+  .welcome-layout .auth-story > .brand { width: 136px; height: 100px; }
+  .welcome-layout .auth-story .brand img { width: 160px; height: 160px; top: -29px; left: -12px; }
+  .welcome-layout .welcome-actions .btn { padding-inline: 12px; }
+}
