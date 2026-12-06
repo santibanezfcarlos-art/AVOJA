@@ -309,7 +309,7 @@ function showPromotionDialog(offer, anchor, seenKey = 'welcome') {
   banner.className = 'btn secondary full flash-banner';
   const christmas = offer.id === 'christmas_2026';
   const hours = offer.hours || 30;
-  banner.textContent = `${christmas ? 'Navidad y Año Nuevo' : 'Black Monday'} · ${hours} horas por ${money(offer.price)}`;
+  banner.textContent = `${christmas ? 'Promo Navidad y Año Nuevo' : 'Black Monday'} · ${hours} horas por ${money(offer.price)}`;
   anchor.prepend(banner);
 
   banner.onclick = () => {
@@ -413,7 +413,7 @@ function auth(register = false, administrator = false) {
     <section class="auth-form"><div class="auth-inner">
     ${!administrator&&!register?'<div class="welcome-signup"><span>¿Usuario nuevo?</span><button type="button" class="btn ghost small" id="auth-switch">Crea tu cuenta</button></div>':''}
     <h2>${administrator?'Acceso administrador':register?'Crea tu cuenta profesional':'<span>¿Ya tienes tu cuenta?</span> Inicia sesión'}</h2>
-    ${administrator?'<p class="muted">Ingresa con tu correo autorizado y tu contraseña privada.</p>':register?'<p class="muted">Regístrate y envía tu documentación para comenzar.</p>':''}
+    ${administrator?'<p class="muted">Ingresa con tu correo autorizado y tu contraseña privada.</p>':register?'<p class="muted">Regístrate y envía tu documentación para comenzar.</p>':'<p class="muted">¿Buscas un box? Inicia sesión para ver la disponibilidad de los box y comprar horas.</p>'}
     ${googleEnabled&&!administrator?'<button type="button" class="btn google-signin full" id="google-access"><svg class="google-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.87 23.87 0 0 0 0 24c0 3.87.93 7.53 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.15 1.45-4.92 2.3-8.18 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Ingresar con Google</span></button>':''}
     ${microsoftEnabled&&!administrator?`<button type="button" class="btn microsoft-signin full" id="microsoft-access">${microsoftIcon}<span>Ingresar con Microsoft</span></button>`:''}
     <form id="auth-form" class="form-stack">${register ? '<label>Nombre completo<input name="name" autocomplete="name" required minlength="2" maxlength="100"></label><label>Profesión o especialidad<input name="specialty" required minlength="2" maxlength="100" placeholder="Ej. Psicología"></label>' : ''}
@@ -421,7 +421,7 @@ function auth(register = false, administrator = false) {
     ${register?'<label>Confirmar contraseña<input name="password_confirmation" type="password" autocomplete="new-password" required minlength="10" maxlength="200" placeholder="Repite tu contraseña"></label>':''}
     <p id="auth-error" class="error" role="alert"></p><button class="btn full" type="submit">${register?'Crear cuenta':'Iniciar sesión'} <span aria-hidden="true">→</span></button></form>
     ${!register?'<button class="text-btn" id="forgot-password">Olvidé mi contraseña</button>':''}
-    ${administrator||register?`<div class="auth-switch"><button type="button" class="text-btn" id="auth-switch">${administrator?'Volver al inicio':'¿Ya tienes tu cuenta? Inicia sesión'}</button></div>`:'<div class="welcome-admin"><button type="button" class="btn ghost small" id="administrator-access">Acceso administrador</button></div>'}
+    ${administrator||register?`<div class="auth-switch"><button type="button" class="text-btn" id="auth-switch">${administrator?'Volver al inicio':'¿Ya tienes tu cuenta? Inicia sesión'}</button></div>`:''}
     </div></section></div>${gallerySection()}`;
   bindGallery();
   bindWelcomeCarousel();
@@ -430,8 +430,6 @@ function auth(register = false, administrator = false) {
   const microsoftButton=document.querySelector('#microsoft-access');if(microsoftButton)microsoftButton.onclick=()=>continueWithMicrosoft();
   const forgot=document.querySelector('#forgot-password');if(forgot)forgot.onclick=()=>passwordRecovery(false,administrator);
   document.querySelector('#auth-switch').onclick = () => administrator ? auth() : auth(!register);
-  const administratorButton = document.querySelector('#administrator-access');
-  if (administratorButton) administratorButton.onclick = () => auth(false, true);
   document.querySelector('#welcome-values').onclick = () => {
     modal.classList.remove('user-detail-modal');
     modal.innerHTML = `<h2 id="modal-title">Valores</h2>${galleryPlanValues()}<div class="modal-actions"><button type="button" class="btn" id="values-close">Cerrar</button></div>`;
