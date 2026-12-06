@@ -829,6 +829,7 @@ class Store:
         with self.connection() as c:
             profile = {k: user[k] for k in ('id', 'name', 'email', 'role', 'specialty', 'verified', 'active', 'email_verified')}
             profile['management_access'] = self.management_access(c,user['id'])
+            profile['can_cancel_reservations'] = profile['management_access'] and user['email'] in (ADMIN_EMAIL, DEFAULT_MANAGEMENT_EMAIL)
             profile['profile_required'] = user['role']=='professional' and not 2<=len(user['specialty'].strip())<=100
             profile['microsoft_linked'] = bool(c.execute('SELECT 1 FROM microsoft_accounts WHERE user_id=?',(user['id'],)).fetchone())
             profile['google_linked'] = bool(c.execute('SELECT 1 FROM google_accounts WHERE user_id=?',(user['id'],)).fetchone())
@@ -1342,6 +1343,10 @@ class Store:
                 if not body['active']:
                     c.execute('DELETE FROM sessions WHERE user_id=?', (target,))
             elif action == 'cancel':
+                self.require_management(c, actor)
+                email = c.execute('SELECT email FROM users WHERE id=?', (actor,)).fetchone()['email']
+                if email not in (ADMIN_EMAIL, DEFAULT_MANAGEMENT_EMAIL):
+                    raise Problem('Esta cuenta no puede cancelar reservas.', 403)
                 row = c.execute('SELECT * FROM bookings WHERE id=?', (target,)).fetchone()
                 if not row or row['status'] != 'confirmed':
                     raise Problem('Reserva no cancelable.', 409)
@@ -1960,7 +1965,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.admin(user)
                 result = store.import_legacy(user['id'], body)
             elif self.path == '/api/admin':
-                self.admin(user)
+                self.admin(user, management=body.get('action') == 'cancel')
                 result = store.admin_action(user['id'], body)
             else:
                 raise Problem('Ruta no encontrada.', 404)
