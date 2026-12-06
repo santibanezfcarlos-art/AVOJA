@@ -501,7 +501,7 @@ function galleryPlanValues() {
   if(!plans.length)return '<p class="muted">Los valores no están disponibles en este momento. Vuelve a intentarlo recargando la página.</p>';
   return `<table class="gallery-plan-table"><thead><tr><th scope="col">Horas</th><th scope="col">Valor del plan</th></tr></thead><tbody>${plans.map(plan => {
     const christmas = plan.id === 'christmas_2026';
-    return `<tr${christmas?' class="gallery-plan-promo"':''}><td>${escapeHTML(String(plan.hours))} ${plan.hours===1?'hora':'horas'}${christmas?' <span class="gallery-plan-promo-label"><img src="/images/christmas-tree.webp" width="44" height="44" alt=""> <span>Promo</span></span>':''}</td><td>${money(plan.price)}</td></tr>`;
+    return `<tr${christmas?' class="gallery-plan-promo"':''}><td>${escapeHTML(String(plan.hours))} ${plan.hours===1?'hora':'horas'}${christmas?' <span class="gallery-plan-promo-label"><img src="/images/christmas-tree.webp" width="44" height="44" alt=""> <span>Promo hasta agotar stock</span></span>':''}</td><td>${money(plan.price)}</td></tr>`;
   }).join('')}</tbody></table>`;
 }
 function bindGallery() {
