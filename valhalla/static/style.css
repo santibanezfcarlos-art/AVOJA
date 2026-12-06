@@ -415,36 +415,32 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
   border-radius: 50%;
 }
 
-.christmas-package {
-  border-color: #ab8543;
-  background: linear-gradient(155deg, #20432c, #0b2417);
-  color: #fff6dc;
-  text-align: center;
+.christmas-package-ornament {
+  position: absolute;
+  top: -2px;
+  right: -8px;
+  width: clamp(48px, 28%, 88px);
+  padding-top: 24px;
+  pointer-events: none;
 }
-.christmas-package-wreath {
-  width: min(100%, 260px);
-  aspect-ratio: 1;
-  margin: 0 auto;
-  padding: 10%;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 3px;
-  background: url('/images/christmas-wreath.webp') center / contain no-repeat;
-  container-type: inline-size;
-  font-family: Georgia, serif;
+
+.christmas-package-ornament::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 8px;
+  height: 31px;
+  transform: translateX(-50%);
+  border-radius: 5px 3px 1px 1px;
+  background: linear-gradient(95deg, #62091b, #b61d36 38%, #8a1428 70%, #550c20);
+  box-shadow: 2px 2px 4px #40101940;
 }
-.christmas-package-wreath img { width: 23%; height: auto; }
-.christmas-package-wreath h2 {
-  font-size: clamp(12px, 10cqi, 20px);
-  line-height: 1.07;
-}
-.christmas-package-wreath p { font-size: clamp(12px, 9.5cqi, 19px); line-height: 1.05; }
-.christmas-package-wreath strong {
+
+.christmas-package-ornament img {
+  position: relative;
   display: block;
-  color: #fbd27b;
-  font-size: clamp(25px, 22cqi, 44px);
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(4px 6px 4px #16231845);
 }
-.christmas-package-stock { font-size: .86rem; font-weight: 700; margin: 10px 0 4px; }
-.christmas-package-sessions { font-size: .8rem; color: #e5dbc1; margin-bottom: 12px; }
-.christmas-package .btn { background: #a10d22; border: 1px solid #f19879; color: #fff6dc; }
