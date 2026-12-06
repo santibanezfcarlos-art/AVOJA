@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 from mailer import EmailDeliveryError
+from ttlock_email_html import MONTHS, access_code_card
 
 CHILE = ZoneInfo('America/Santiago')
 ROOMS = {1:'Box 1',2:'Box 2',3:'Box infantil'}
@@ -70,7 +71,9 @@ def notification_message(kind, payload, public_url):
         text += 'La reserva fue cancelada por administración y se devolvió una sesión al paquete original.\n'
     else:
         if payload.get('access_code'):
-            text += f"Código de acceso de hoy: {payload['access_code']}\nÚsalo durante tu reserva y mantenlo privado.\n\n"
+            text += (f"Código de acceso: #{payload['access_code']}#\n"
+                     f"{start.day} de {MONTHS[start.month-1]} de {start.year}\n"
+                     "Úsalo durante tu reserva y mantenlo privado.\n\n")
         text += ('Ten presente:\n'
                  '• Recibe personalmente a tu consultante.\n'
                  '• Tu reserva es personal e intransferible.\n'
@@ -132,7 +135,7 @@ def notification_html(kind, payload, public_url, logo_url=None):
     buttons=''.join(f'<tr><td align="center" style="padding:0 0 12px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" bgcolor="{"#245e50" if index==0 else "#f1f5ec"}" style="border:1px solid {"#245e50" if index==0 else "#c8d8cc"};border-radius:9px;"><a href="{escape(url,quote=True)}" target="_blank" style="display:block;padding:16px 12px;font-family:Arial,sans-serif;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none;color:{"#ffffff" if index==0 else "#193e37"};">{label}</a></td></tr></table></td></tr>' for index,(label,url) in enumerate(actions))
     access = ''
     if not cancelled and payload.get('access_code'):
-        access = f'<tr><td style="padding:0 26px 18px;"><div style="padding:16px;background:#e7f0e3;border-radius:9px;"><strong>Código de acceso de hoy</strong><p style="font-size:24px;margin:8px 0;">{escape(payload["access_code"])}</p>Úsalo durante tu reserva y mantenlo privado.</div></td></tr>'
+        access = f'<tr><td style="padding:0 26px 18px;">{access_code_card(payload["access_code"], start.date())}</td></tr>'
     return f'''<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)} · Valhalla Office</title></head>
 <body style="margin:0;padding:0;background-color:#f4f6ef;font-family:Arial,sans-serif;color:#193e37;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{escape(ROOMS[booking['box']])} · {escape(date)} · {start:%H:%M}–{end:%H:%M} · Valhalla Office</div>

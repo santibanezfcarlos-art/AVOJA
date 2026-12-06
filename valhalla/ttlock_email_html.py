@@ -14,6 +14,17 @@ MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio",
           "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
 
 
+def access_code_card(code, booking_date):
+    date_label = f"{booking_date.day} de {MONTHS[booking_date.month-1]} de {booking_date.year}"
+    safe_code = escape(str(code))
+    return f"""<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;border:1px solid #d4e1d8;border-radius:12px;">
+<tr><td align="center" style="padding:25px 12px;">
+<p style="font-size:12px;color:#61766b;font-weight:bold;letter-spacing:1px;margin:0 0 12px;">CÓDIGO DE ACCESO</p>
+<p style="font-size:35px;line-height:42px;color:#193d35;font-weight:bold;letter-spacing:2px;margin:0 0 10px;">#{safe_code}#</p>
+<p style="font-size:14px;color:#60776b;margin:0;">&#128197; {escape(date_label)}</p>
+</td></tr></table>"""
+
+
 def access_email_html(code, issued_at, public_url="https://valhalla-office-demo.onrender.com"):
     """Email-safe tables + inline styles; public HTTPS logo or a text fallback."""
     import re
@@ -22,7 +33,6 @@ def access_email_html(code, issued_at, public_url="https://valhalla-office-demo.
     if issued_at.tzinfo is None:
         raise ValueError("issued_at must be timezone-aware")
     booking_date = issued_at.astimezone(CHILE).date() if issued_at.astimezone(CHILE).hour == 5 else issued_at.astimezone(CHILE).date() + timedelta(days=1)
-    date_label = f"{booking_date.day} de {MONTHS[booking_date.month-1]} de {booking_date.year}"
     parsed = urlsplit(public_url)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         raise ValueError("A public HTTPS URL is required for the logo")
@@ -34,7 +44,6 @@ def access_email_html(code, issued_at, public_url="https://valhalla-office-demo.
         '<span style="font-family:Georgia,serif;font-size:26px;letter-spacing:3px;color:#193d35;">VALHALLA OFFICE</span>'
     )
     logo=f'<a href="https://valhallaoffice.cl/" aria-label="Ir al inicio de Valhalla Office" style="display:inline-block;text-decoration:none;">{logo}</a>'
-    safe_code = escape(str(code))
     return f"""<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Código de acceso · Valhalla Office</title></head>
@@ -51,12 +60,7 @@ def access_email_html(code, issued_at, public_url="https://valhalla-office-demo.
 <h1 style="font-size:24px;line-height:30px;text-align:center;color:#193d35;margin:0 0 24px;">Tu código de acceso</h1>
 <p style="font-size:15px;line-height:24px;margin:0 0 12px;"><strong>Estimado/a profesional:</strong></p>
 <p style="font-size:15px;line-height:24px;margin:0 0 24px;">Junto con saludar, compartimos el código de ingreso a las instalaciones de <strong>Valhalla Office</strong>:</p>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#ffffff;border:1px solid #d4e1d8;border-radius:12px;">
-<tr><td align="center" style="padding:25px 12px;">
-<p style="font-size:12px;color:#61766b;font-weight:bold;letter-spacing:1px;margin:0 0 12px;">CÓDIGO DE ACCESO</p>
-<p style="font-size:35px;line-height:42px;color:#193d35;font-weight:bold;letter-spacing:2px;margin:0 0 10px;">#{safe_code}#</p>
-<p style="font-size:14px;color:#60776b;margin:0;">&#128197; {escape(date_label)}</p>
-</td></tr></table>
+{access_code_card(code, booking_date)}
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:20px;background:#e3ece5;border-radius:10px;">
 <tr><td style="padding:20px;">
 <p style="font-size:15px;font-weight:bold;color:#193d35;line-height:22px;margin:0 0 12px;">Importante: código personal e intransferible</p>

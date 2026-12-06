@@ -86,8 +86,8 @@ class Rules(unittest.TestCase):
             first, second = [call.args for call in delivery.send_notification.call_args_list]
             self.assertEqual(first[0], '1@test.cl')
             self.assertEqual(first[2]['access_code'], '582639')
-            self.assertIn('582639', notification_message(first[1], first[2], 'https://valhallaoffice.cl')[1])
-            self.assertIn('582639', notification_html(first[1], first[2], 'https://valhallaoffice.cl'))
+            self.assertIn('#582639#', notification_message(first[1], first[2], 'https://valhallaoffice.cl')[1])
+            self.assertIn('#582639#', notification_html(first[1], first[2], 'https://valhallaoffice.cl'))
             self.assertNotIn('access_code', second[2])
 
     def test_special_professional_can_book_today_without_changing_other_users(self):
