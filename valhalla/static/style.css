@@ -496,3 +496,17 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
   font-size: .72rem;
   font-weight: 700;
 }
+
+.gallery-plan-promo td { white-space: nowrap; }
+@media (max-width: 480px) {
+  .gallery-plan-table th,
+  .gallery-plan-table td { padding-inline: 8px; }
+  .gallery-plan-table th:last-child { white-space: normal; }
+  .gallery-plan-promo-label { gap: 3px; margin-left: 2px; }
+  .gallery-plan-promo-label img { width: 30px; height: 30px; }
+  .gallery-plan-promo-label span { padding-inline: 4px; font-size: .65rem; }
+}
+@media (max-width: 360px) {
+  dialog:has(.gallery-plan-table) { padding-inline: 14px; }
+  .gallery-plan-promo td { font-size: .8rem; }
+}
