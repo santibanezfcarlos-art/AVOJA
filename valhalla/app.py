@@ -39,6 +39,24 @@ def black_monday_offer():
         return {'id': '30', 'price': BLACK_MONDAY_PRICE, 'ends_at': BLACK_MONDAY_END.isoformat()}
     return None
 
+CHRISTMAS_PLAN = 'christmas_2026'
+CHRISTMAS_HOURS = 3
+CHRISTMAS_PRICE = 9990
+
+
+def christmas_offer(c):
+    stock = os.environ.get('VALHALLA_CHRISTMAS_STOCK', '')
+    if not re.fullmatch(r'[1-9][0-9]{0,6}', stock):
+        return None
+    reserved = c.execute("""
+        SELECT COUNT(*) FROM payment_attempts
+        WHERE environment = 'production' AND hours = ? AND amount = ?
+          AND (state IN ('creating', 'approved') OR (token IS NOT NULL AND state != 'rejected'))
+    """, (CHRISTMAS_HOURS, CHRISTMAS_PRICE)).fetchone()[0]
+    if reserved < int(stock):
+        return {'id': CHRISTMAS_PLAN, 'hours': CHRISTMAS_HOURS, 'price': CHRISTMAS_PRICE}
+
+
 SESSION_MINUTES = 55
 OPENING_HOUR = 7
 CLOSING_HOUR = 23
@@ -83,7 +101,7 @@ IMAGE_TYPES = {'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'w
 
 def image_asset(filename):
     allowed = {filename for _, _, _, names in GALLERY_GROUPS for filename in names}
-    allowed.add('valhalla-logo.png')
+    allowed.update(('valhalla-logo.png', 'christmas-wreath.webp', 'christmas-stag.webp'))
     allowed.update(f'box-{box}.{extension}' for box in (1, 2, 3) for extension in IMAGE_TYPES)
     if filename not in allowed:
         return None
@@ -939,6 +957,13 @@ class Store:
             raise Problem('Completa tu profesión o especialidad en Mi perfil antes de reservar.', 403)
 
     def discount_quote(self, c, catalog, code='', *, live_sale=False):
+        if str(catalog) == CHRISTMAS_PLAN:
+            if not live_sale or not christmas_offer(c):
+                raise Problem('La promoción ya no tiene stock disponible.', 409)
+            if code:
+                raise Problem('Esta promoción ya incluye el descuento.')
+            return {'code': '', 'percent': 0, 'original_price': CHRISTMAS_PRICE,
+                    'price': CHRISTMAS_PRICE, 'discount': 0}
         if str(catalog) not in CATALOG:raise Problem('Plan inválido.')
         if not isinstance(code,str):raise Problem('Código inválido.')
         code=code.strip().upper()
@@ -1522,14 +1547,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', '0')
         self.end_headers()
 
-    def black_monday(self, sales_enabled=None):
-        offer = black_monday_offer()
+    def current_promotion(self, sales_enabled=None):
         webpay = getattr(self.server, 'webpay', None)
-        if not offer or getattr(webpay, 'mode', None) != 'production':
+        if getattr(webpay, 'mode', None) != 'production':
             return None
         if sales_enabled is None:
             sales_enabled = webpay.live_configuration()['sales_enabled']
-        return offer if sales_enabled else None
+        if sales_enabled:
+            with self.server.store.connection() as c:
+                return christmas_offer(c) or black_monday_offer()
 
     def do_GET(self):
         from urllib.parse import urlparse, parse_qs
@@ -1581,19 +1607,22 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(raw)
                 return
             if route.path == '/api/gallery':
-                self.respond({'promotion': self.black_monday(), 'groups': gallery_items(), 'catalog': [{'hours': hours, 'price': price} for hours, price in CATALOG.values()]})
+                self.respond({'promotion': self.current_promotion(), 'groups': gallery_items(), 'catalog': [{'hours': hours, 'price': price} for hours, price in CATALOG.values()]})
                 return
             user = self.server.store.session(self.cookie())
             if route.path == '/api/me':
                 data = self.server.store.state(user)
                 data['webpay_live_sales_enabled']=self.server.webpay.live_configuration()['sales_enabled'] if getattr(self.server,'webpay',None) else False
                 data['webpay_mode'] = getattr(getattr(self.server, 'webpay', None), 'mode', 'disabled')
-                data['promotion'] = self.black_monday(data['webpay_live_sales_enabled'])
-                if data['promotion']:
+                data['promotion'] = self.current_promotion(data['webpay_live_sales_enabled'])
+                offer = data['promotion']
+                if offer and offer['id'] == CHRISTMAS_PLAN:
+                    data['catalog'].insert(1, {**offer, 'sessions': CHRISTMAS_HOURS,
+                                               'duration_minutes': SESSION_MINUTES, 'promotion': True})
+                elif offer:
                     for plan in data['catalog']:
-                        if plan['id'] == '30':
-                            plan['price'] = BLACK_MONDAY_PRICE
-                            plan['promotion'] = True
+                        if plan['id'] == offer['id']:
+                            plan.update(price=offer['price'], promotion=True)
                 data['email_delivery_available'] = bool(getattr(self.server, 'email_delivery', None) and self.server.email_delivery.configured)
                 self.respond(data)
             elif route.path == '/api/admin/whatsapp':
@@ -1750,7 +1779,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise Problem('Utiliza Webpay para comprar este plan.',409)
                 result = store.buy(user['id'], body)
             elif self.path == '/api/discounts/quote':
-                with store.connection() as c:result=store.discount_quote(c,body.get('catalog_id'),body.get('discount_code',''), live_sale=bool(self.black_monday()))
+                with store.connection() as c:result=store.discount_quote(c,body.get('catalog_id'),body.get('discount_code',''), live_sale=bool(self.current_promotion()))
                 self.respond(result);return
             elif self.path == '/api/admin/whatsapp/runner-connect':
                 self.admin(user)

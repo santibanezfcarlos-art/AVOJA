@@ -187,11 +187,15 @@ class PaymentService:
             raise PaymentError('Webpay aún no está habilitado.', 409)
         if not isinstance(key,str) or not re.fullmatch(r'[A-Za-z0-9_-]{16,80}', key):
             raise PaymentError('Recarga la página para iniciar la compra.', 400)
-        from app import CATALOG, supports_professional, now, stamp, ADMIN_EMAIL
+        from app import (CATALOG, CHRISTMAS_PLAN, CHRISTMAS_HOURS, CHRISTMAS_PRICE,
+                         supports_professional, now, stamp, ADMIN_EMAIL)
         validation=str(catalog)=='validation_50'
-        if not validation and str(catalog) not in CATALOG:
+        christmas = str(catalog) == CHRISTMAS_PLAN
+        if christmas and self.mode != 'production':
+            raise PaymentError('La promoción está disponible en Webpay de producción.', 409)
+        if not (validation or christmas) and str(catalog) not in CATALOG:
             raise PaymentError('Plan inválido.', 400)
-        hours, price = (0,50) if validation else CATALOG[str(catalog)]
+        hours, price = (CHRISTMAS_HOURS, CHRISTMAS_PRICE) if christmas else (0, 50) if validation else CATALOG[str(catalog)]
         with self.store.connection(True) as c:
             user = c.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
             if not user or not supports_professional(user) or not user['active'] or user['deleted_at'] or self.store.email_blocked(c,user['email']) or not user['email_verified']:

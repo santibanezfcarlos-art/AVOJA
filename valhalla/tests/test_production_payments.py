@@ -89,6 +89,26 @@ class ProductionPayments(unittest.TestCase):
                 receipts = c.execute("SELECT COUNT(*) FROM notification_outbox WHERE kind='hours_credited' AND user_id=?", (self.uid,))
                 self.assertEqual(receipts.fetchone()[0], 1)
 
+    def test_christmas_offer_reserves_last_package_and_credits_three_hours_once(self):
+        from app import CHRISTMAS_PLAN, christmas_offer
+        self.enable()
+        with patch.dict(os.environ, {'VALHALLA_CHRISTMAS_STOCK': '1'}):
+            checkout = self.service.create(self.uid, CHRISTMAS_PLAN, 'christmas-first-order-123', self.rules, '', 9990)
+            self.assertEqual(self.gateway.transactions[checkout['token']]['amount'], 9990)
+            with self.store.connection() as c:
+                self.assertIsNone(christmas_offer(c))
+            with self.assertRaisesRegex(Problem, 'stock'):
+                self.service.create(self.uid, CHRISTMAS_PLAN, 'christmas-second-order-123', self.rules, '', 9990)
+            resumed = self.service.create(self.uid, CHRISTMAS_PLAN, 'christmas-resume-order-123', self.rules, '', 9990, checkout['payment_id'])
+            self.assertEqual(resumed['token'], checkout['token'])
+            self.service.returned({'token_ws': checkout['token']})
+            self.service.returned({'token_ws': checkout['token']})
+            with self.store.connection() as c:
+                package = c.execute('SELECT * FROM packages WHERE user_id=?', (self.uid,)).fetchone()
+                self.assertEqual((package['status'], package['remaining'], package['price']), ('paid', 3, 9990))
+                self.assertEqual(c.execute("SELECT COUNT(*) FROM notification_outbox WHERE kind='hours_credited' AND user_id=?", (self.uid,)).fetchone()[0], 1)
+                self.assertIsNone(christmas_offer(c))
+
     def test_abandoned_production_checkout_allows_new_purchase_and_late_payment_is_not_lost(self):
         self.enable()
         first=self.service.create(self.uid,'5','abandoned-first-live-12345',self.rules)

@@ -351,3 +351,66 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
 .flash-benefits svg { width: clamp(19px, 5vw, 32px); flex: none; }
 .flash-deadline { margin: 0 0 12px; padding: 7px; border-radius: 12px; background: #e1ebcd; font-size: .86rem; font-weight: 700; }
 .flash-buy { min-height: 44px; }
+
+.christmas-promotion {
+  --wreath-size: min(680px, calc(100vw - 16px), calc(100dvh - 16px));
+  width: var(--wreath-size);
+  height: var(--wreath-size);
+  max-width: none;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: url('/images/christmas-wreath.webp') center / contain no-repeat,
+              radial-gradient(circle, #193924, #081f10 62%, transparent 63%);
+  box-shadow: none;
+  color: #fff6dc;
+  isolation: isolate;
+}
+
+.christmas-promotion[open] { display: grid; place-items: center; }
+.christmas-content { width: 76%; font-family: Georgia, serif; }
+.christmas-brand {
+  display: block;
+  color: #f4ce76;
+  text-transform: uppercase;
+  letter-spacing: .15em;
+  font-size: clamp(10px, calc(var(--wreath-size) * .026), 18px);
+}
+.christmas-logo {
+  display: block;
+  width: calc(var(--wreath-size) * .15);
+  height: calc(var(--wreath-size) * .17);
+  margin: 0 auto .3em;
+  object-fit: contain;
+}
+.christmas-promotion h2 {
+  padding: 0;
+  margin: .38em 0 .5em;
+  background: none;
+  clip-path: none;
+  font: italic 700 clamp(16px, calc(var(--wreath-size) * .052), 38px)/1.1 Georgia, serif;
+}
+.christmas-offer { margin: 0; font: bold clamp(20px, calc(var(--wreath-size) * .083), 58px)/1.02 Georgia, serif; }
+.christmas-offer strong {
+  display: block;
+  color: #fbd27b;
+  font-size: 1.52em;
+  text-shadow: 0 3px 10px #432207;
+}
+.christmas-stock { margin: .42em 0; font-size: clamp(12px, calc(var(--wreath-size) * .037), 26px); }
+.christmas-promotion .flash-buy {
+  background: #a10d22;
+  border: 1px solid #f19879;
+  color: #fff6dc;
+  padding: .45em 1em;
+  font: bold clamp(14px, calc(var(--wreath-size) * .041), 28px)/1.15 Georgia, serif;
+}
+.christmas-promotion .flash-close {
+  top: 9%;
+  right: 10%;
+  min-width: 44px;
+  min-height: 44px;
+  color: #fbd27b;
+  background: #142518;
+  border-radius: 50%;
+}
