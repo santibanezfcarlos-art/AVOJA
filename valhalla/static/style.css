@@ -397,7 +397,7 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
   font-size: 1.52em;
   text-shadow: 0 3px 10px #432207;
 }
-.christmas-stock { margin: .42em 0; font-size: clamp(12px, calc(var(--wreath-size) * .037), 26px); }
+.christmas-promotion .christmas-stock { margin: .42em 0; color: #fff; font-size: clamp(11px, calc(var(--wreath-size) * .0315), 22px); }
 .christmas-promotion .flash-buy {
   background: #a10d22;
   border: 1px solid #f19879;
