@@ -69,6 +69,8 @@ def notification_message(kind, payload, public_url):
     if kind == 'booking_cancelled':
         text += 'La reserva fue cancelada por administración y se devolvió una sesión al paquete original.\n'
     else:
+        if payload.get('access_code'):
+            text += f"Código de acceso de hoy: {payload['access_code']}\nÚsalo durante tu reserva y mantenlo privado.\n\n"
         text += ('Ten presente:\n'
                  '• Recibe personalmente a tu consultante.\n'
                  '• Tu reserva es personal e intransferible.\n'
@@ -128,6 +130,9 @@ def notification_html(kind, payload, public_url, logo_url=None):
     actions=[('Mis reservas',links['bookings'])] if cancelled else [('Reagendar Hora',links['reschedule']),('Mis reservas',links['bookings'])]
     if not cancelled:actions += [('Agregar al calendario',links['calendar']),('Cómo llegar',links['directions'])]
     buttons=''.join(f'<tr><td align="center" style="padding:0 0 12px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tr><td align="center" bgcolor="{"#245e50" if index==0 else "#f1f5ec"}" style="border:1px solid {"#245e50" if index==0 else "#c8d8cc"};border-radius:9px;"><a href="{escape(url,quote=True)}" target="_blank" style="display:block;padding:16px 12px;font-family:Arial,sans-serif;font-size:16px;line-height:22px;font-weight:bold;text-decoration:none;color:{"#ffffff" if index==0 else "#193e37"};">{label}</a></td></tr></table></td></tr>' for index,(label,url) in enumerate(actions))
+    access = ''
+    if not cancelled and payload.get('access_code'):
+        access = f'<tr><td style="padding:0 26px 18px;"><div style="padding:16px;background:#e7f0e3;border-radius:9px;"><strong>Código de acceso de hoy</strong><p style="font-size:24px;margin:8px 0;">{escape(payload["access_code"])}</p>Úsalo durante tu reserva y mantenlo privado.</div></td></tr>'
     return f'''<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{escape(title)} · Valhalla Office</title></head>
 <body style="margin:0;padding:0;background-color:#f4f6ef;font-family:Arial,sans-serif;color:#193e37;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;">{escape(ROOMS[booking['box']])} · {escape(date)} · {start:%H:%M}–{end:%H:%M} · Valhalla Office</div>
@@ -136,7 +141,7 @@ def notification_html(kind, payload, public_url, logo_url=None):
 <tr><td align="center" style="padding:28px 24px 12px;">{logo}<p style="margin:10px 0 0;font-size:11px;letter-spacing:3px;color:#66786e;">OFFICE &amp; WELLBEING</p></td></tr>
 <tr><td style="padding:20px 26px 8px;"><h1 style="margin:0 0 20px;font-size:27px;line-height:35px;color:#193e37;">{escape(title)}</h1><p style="margin:0;font-size:16px;line-height:26px;">Hola, {escape(payload['name'])}.<br>Tu reserva en <strong>{escape(ROOMS[booking['box']])}</strong> {intro}.</p></td></tr>
 <tr><td style="padding:20px 26px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f5ec" style="border-radius:10px;"><tr><td style="padding:20px;"><p style="margin:0 0 8px;font-size:17px;line-height:26px;font-weight:bold;">{escape(date)}</p><p style="margin:0 0 8px;font-size:24px;font-weight:bold;line-height:32px;">{start:%H:%M}–{end:%H:%M}</p><p style="margin:0 0 14px;font-size:12px;color:#66786e;">Horario de Chile · Atención de 55 minutos</p><p style="margin:0;font-size:15px;line-height:24px;">{escape(OFFICE_ADDRESS)}</p></td></tr></table></td></tr>
-<tr><td style="padding:4px 26px 16px;"><h2 style="margin:0 0 16px;font-size:18px;">Ten presente</h2><ul style="margin:0;padding-left:21px;font-size:15px;line-height:24px;color:#425b50;">{bullets}</ul></td></tr>
+{access}<tr><td style="padding:4px 26px 16px;"><h2 style="margin:0 0 16px;font-size:18px;">Ten presente</h2><ul style="margin:0;padding-left:21px;font-size:15px;line-height:24px;color:#425b50;">{bullets}</ul></td></tr>
 <tr><td style="padding:8px 26px 20px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">{buttons}</table></td></tr>
 <tr><td align="center" style="padding:0 26px 26px;"><p style="margin:0;font-size:12px;line-height:20px;color:#66786e;">Valhalla Office · Un espacio para tu práctica profesional.</p></td></tr>
 </table></td></tr></table></body></html>'''
@@ -154,7 +159,7 @@ class NotificationDispatcher:
             c.execute("UPDATE notification_outbox SET status='failed' WHERE status='processing' AND lease_until<=? AND attempts>=5", (timestamp,))
             job = c.execute("""SELECT * FROM notification_outbox WHERE attempts<5 AND
                 ((status IN ('pending','retry') AND next_attempt<=?) OR (status='processing' AND lease_until<=?))
-                ORDER BY id LIMIT 1""", (timestamp,timestamp)).fetchone()
+                ORDER BY COALESCE(json_extract(payload,'$.same_day_access'),0) DESC,id LIMIT 1""", (timestamp,timestamp)).fetchone()
             if not job:
                 return None
             c.execute("UPDATE notification_outbox SET status='processing',lease_until=?,attempts=attempts+1,first_attempt=CASE WHEN first_attempt=0 THEN ? ELSE first_attempt END WHERE id=?", (timestamp+60,timestamp,job['id']))
@@ -173,7 +178,23 @@ class NotificationDispatcher:
             eid = self.store.mail_event(job['user_id'],job['kind'],provider,'pending')
             category, code = '', None
             try:
-                self.delivery.send_notification(job['recipient'],job['kind'],json.loads(job['payload']),job['delivery_key'])
+                payload = json.loads(job['payload'])
+                if payload.get('same_day_access'):
+                    from app import now
+                    booking = payload['booking']
+                    start = datetime.fromisoformat(booking['start']).astimezone(CHILE)
+                    current_time = now().astimezone(CHILE)
+                    with self.store.connection() as c:
+                        current = c.execute('''SELECT 1 FROM bookings b JOIN users u ON u.id=b.user_id
+                            WHERE b.id=? AND b.user_id=? AND b.start=? AND b.box=? AND b.status='confirmed'
+                              AND u.email=? AND u.email_verified=1 AND u.active=1 AND u.deleted_at='' ''',
+                            (booking['id'],job['user_id'],booking['start'],booking['box'],job['recipient'])).fetchone()
+                        if current and current_time.date() == start.date() and current_time < start + timedelta(minutes=55):
+                            code = self.store.daily_access_code(c, start.date())
+                            if not code:
+                                raise EmailDeliveryError('same_day_code_unavailable')
+                            payload['access_code'] = code
+                self.delivery.send_notification(job['recipient'],job['kind'],payload,job['delivery_key'])
                 status = 'accepted'
             except RuntimeError as error:
                 status = 'retry' if job['attempts']<5 else 'failed'

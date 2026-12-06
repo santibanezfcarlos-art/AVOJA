@@ -54,6 +54,42 @@ class Rules(unittest.TestCase):
         with self.store.connection() as c:
             return dict(c.execute('SELECT * FROM bookings WHERE id=?', (bid,)).fetchone())
 
+    def test_same_day_booking_reuses_encrypted_code_in_receipt(self):
+        from unittest.mock import Mock
+        from notifications import NotificationDispatcher, notification_html, notification_message
+        from ttlock_daily import AttemptLedger, encrypt_code
+
+        self.store.same_day_email_enabled = True
+        self.assertFalse(self.store.availability(self.clock.date().isoformat(), uid=1)['slots'][3]['boxes'][0]['available'])
+        with self.assertRaises(Problem):
+            self.store.reserve(1, self.slot(day=0))
+        self.assertEqual(self.balance(), 5)
+        ledger = AttemptLedger(self.store.path)
+        ledger.initialize()
+        issue_day = self.clock.date() - timedelta(days=1)
+        with patch.dict('os.environ', {'TTLOCK_ENCRYPTION_KEY': base64.urlsafe_b64encode(b'A' * 32).decode()}):
+            ledger.claim(issue_day)
+            ledger.save_created(issue_day, 7, encrypt_code('582639'))
+            slots = self.store.availability(self.clock.date().isoformat(), uid=1)['slots']
+            self.assertFalse(slots[1]['boxes'][0]['available'])
+            self.assertTrue(slots[3]['boxes'][0]['available'])
+            bid = self.store.reserve(1, self.slot(day=0))
+            self.assertEqual(self.balance(), 4)
+            self.assertFalse(self.store.availability(self.clock.date().isoformat(), uid=2)['slots'][3]['boxes'][0]['available'])
+            self.store.reserve(2, self.slot(day=1))
+            with self.store.connection() as c:
+                job = c.execute("SELECT payload FROM notification_outbox WHERE entity_id=? AND kind='booking_confirmed'", (bid,)).fetchone()
+                self.assertTrue(json.loads(job['payload'])['same_day_access'])
+                self.assertNotIn('582639', job['payload'])
+            delivery = Mock(configured=True, provider='test')
+            self.assertEqual(NotificationDispatcher(self.store, delivery).dispatch_pending(limit=2), 2)
+            first, second = [call.args for call in delivery.send_notification.call_args_list]
+            self.assertEqual(first[0], '1@test.cl')
+            self.assertEqual(first[2]['access_code'], '582639')
+            self.assertIn('582639', notification_message(first[1], first[2], 'https://valhallaoffice.cl')[1])
+            self.assertIn('582639', notification_html(first[1], first[2], 'https://valhallaoffice.cl'))
+            self.assertNotIn('access_code', second[2])
+
     def test_special_professional_can_book_today_without_changing_other_users(self):
         with self.store.connection(True) as c:
             c.execute("UPDATE users SET email=? WHERE id=1", ('angelacs7@hotmail.com',))

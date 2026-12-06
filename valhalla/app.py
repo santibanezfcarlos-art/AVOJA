@@ -417,6 +417,10 @@ class Store:
         c.execute("UPDATE notification_outbox SET status='superseded' WHERE entity_id=? AND kind IN ('booking_confirmed','booking_modified') AND status IN ('pending','retry','processing')",(bid,))
         payload = dict(person);payload['booking'] = dict(booking)
         payload['remaining']=remaining if remaining is not None else c.execute("SELECT COALESCE(SUM(remaining),0) FROM packages WHERE user_id=? AND status='paid'",(uid,)).fetchone()[0]
+        if kind != 'booking_cancelled':
+            day = datetime.fromisoformat(booking['start']).astimezone(CHILE).date()
+            if self.same_day_access_ready(c, day):
+                payload['same_day_access'] = True
         self.queue_notification(c,uid,kind,bid,person['email'],payload)
 
     def daily_contacts(self, date):
@@ -830,6 +834,7 @@ class Store:
             profile = {k: user[k] for k in ('id', 'name', 'email', 'role', 'specialty', 'verified', 'active', 'email_verified')}
             profile['management_access'] = self.management_access(c,user['id'])
             profile['can_cancel_reservations'] = profile['management_access'] and user['email'] in (ADMIN_EMAIL, DEFAULT_MANAGEMENT_EMAIL)
+            profile['same_day_access_ready'] = self.same_day_access_ready(c, now().astimezone(CHILE).date())
             profile['profile_required'] = user['role']=='professional' and not 2<=len(user['specialty'].strip())<=100
             profile['microsoft_linked'] = bool(c.execute('SELECT 1 FROM microsoft_accounts WHERE user_id=?',(user['id'],)).fetchone())
             profile['google_linked'] = bool(c.execute('SELECT 1 FROM google_accounts WHERE user_id=?',(user['id'],)).fetchone())
@@ -840,7 +845,7 @@ class Store:
             profile['owner_booking_privileges']=self.can_book_parallel(c,user['id'])
             profile['same_day_booking_privileges']=self.same_day_booking_permission(c,user['id'],now().astimezone(CHILE).date())
             profile['identity_source'] = 'administrator' if profile['owner_booking_privileges'] else 'personal' if self.personally_approved(c,user['id']) else 'legacy' if c.execute('SELECT 1 FROM legacy_imports WHERE user_id=? AND identity_valid=1', (user['id'],)).fetchone() else 'document'
-            return {'purchase_rules':purchase_rules(), 'user': profile, 'rooms': room_photos(), 'csrf': user['csrf'], 'today': now().astimezone(CHILE).date().isoformat(), 'earliest_booking_date':(now().astimezone(CHILE).date() if profile['owner_booking_privileges'] or profile['same_day_booking_privileges'] else earliest_booking_start().date()).isoformat(),
+            return {'purchase_rules':purchase_rules(), 'user': profile, 'rooms': room_photos(), 'csrf': user['csrf'], 'today': now().astimezone(CHILE).date().isoformat(), 'earliest_booking_date':(now().astimezone(CHILE).date() if profile['owner_booking_privileges'] or profile['same_day_booking_privileges'] or getattr(self, 'same_day_email_enabled', False) else earliest_booking_start().date()).isoformat(),
                     'packages': [dict(r) for r in c.execute('SELECT p.*,COALESCE((SELECT SUM(delta) FROM session_adjustments j WHERE j.package_id=p.id),0) AS balance_adjustment,EXISTS(SELECT 1 FROM purchase_acceptances a WHERE a.package_id=p.id) AS rules_accepted,m.method AS manual_method FROM packages p LEFT JOIN manual_credits m ON m.package_id=p.id WHERE p.user_id=? AND p.archived_at=\'\' ORDER BY p.id DESC', (user['id'],))],
                     'bookings': [booking_details(r) for r in c.execute('SELECT * FROM bookings WHERE user_id=? ORDER BY start', (user['id'],))],
                     'documents': [self.document_metadata(c,r) for r in c.execute('SELECT id,filename,status,note,created_at,kind FROM documents WHERE user_id=? ORDER BY id DESC', (user['id'],))],
@@ -866,6 +871,29 @@ class Store:
                 c.execute('UPDATE users SET verified=? WHERE id=?', (int(self.can_book_parallel(c,uid)),uid))
                 c.execute("UPDATE notification_outbox SET status='superseded' WHERE kind='document_approved' AND user_id=? AND status IN ('pending','retry','processing')",(uid,))
             self.log(c, uid, 'profile_updated', uid)
+
+    def daily_access_code(self, c, day):
+        from cryptography.exceptions import InvalidTag
+        from ttlock_daily import decrypt_code
+
+        if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ttlock_attempts'").fetchone():
+            return None
+        issue_day = (day - timedelta(days=1)).isoformat()
+        row = c.execute("""SELECT encrypted_code FROM ttlock_attempts
+            WHERE local_day=? AND status IN ('created','emailed','email_failed')""", (issue_day,)).fetchone()
+        if row and row['encrypted_code']:
+            try:
+                code = decrypt_code(row['encrypted_code'])
+            except (ValueError, InvalidTag):
+                return None
+            if re.fullmatch(r'[0-9]{4,12}', code):
+                return code
+        return None
+
+    def same_day_access_ready(self, c, day):
+        return (getattr(self, 'same_day_email_enabled', False)
+                and day == now().astimezone(CHILE).date()
+                and bool(self.daily_access_code(c, day)))
 
     def same_day_booking_permission(self, c, uid, day):
         # Special booking permission applies to future dates even after the
@@ -897,12 +925,24 @@ class Store:
                 else:
                     with self.connection() as c:
                         special = self.same_day_booking_permission(c, uid, local.date())
-            earliest = now().astimezone(timezone.utc) + timedelta(hours=2 if same_day and not owner and not special else 0) if owner or special or same_day else earliest_booking_start().astimezone(timezone.utc)
+            today_booking = rescheduling is None and local.date() == now().astimezone(CHILE).date()
+            if today_booking and not (owner or special) and getattr(self, 'same_day_email_enabled', False):
+                if connection is None:
+                    with self.connection() as c:
+                        ready = self.same_day_access_ready(c, local.date())
+                else:
+                    ready = self.same_day_access_ready(connection, local.date())
+                if not ready:
+                    raise Problem('Las reservas para hoy se habilitan cuando está disponible el código de acceso.', 409)
+                same_day = True
+            earliest = now().astimezone(timezone.utc) + timedelta(hours=2 if rescheduling is not None and same_day and not owner and not special else 0) if owner or special or same_day else earliest_booking_start().astimezone(timezone.utc)
             if parsed.astimezone(timezone.utc) < earliest or parsed > now() + timedelta(days=90):
                 raise ValueError()
             return stamp(parsed)
         except (ValueError, TypeError):
             if owner:raise Problem('Elige un horario futuro con inicio entre 07:00 y 22:00, dentro de los próximos 90 días.')
+            if getattr(self, 'same_day_email_enabled', False):
+                raise Problem('Elige un horario futuro. Para reservar con anticipación, confirma hasta las 21:30 del día anterior.')
             raise Problem('Reserva hasta las 21:30 del día anterior (hora de Chile), con inicio entre 07:00 y 22:00 (cierre a las 23:00), dentro de los próximos 90 días.')
 
     def same_day_reschedule(self, booking, day, uid):
@@ -933,7 +973,7 @@ class Store:
                     raise Problem('Reserva no encontrada.', 404)
             same_day = rescheduling is not None and self.same_day_reschedule(rescheduling, day, uid)
             special = self.same_day_booking_permission(c, uid, day)
-            earliest = now().astimezone(timezone.utc) + timedelta(hours=2 if same_day and not owner and not special else 0) if owner or special or same_day else earliest_booking_start().astimezone(timezone.utc)
+            earliest = now().astimezone(timezone.utc) + timedelta(hours=2 if same_day and not owner and not special else 0) if owner or special or same_day or (rescheduling is None and self.same_day_access_ready(c, day)) else earliest_booking_start().astimezone(timezone.utc)
             occupied = {(r['box'], r['start']): dict(r) for r in c.execute("SELECT b.id,b.user_id,b.box,b.start,u.name,u.email FROM bookings b JOIN users u ON u.id=b.user_id WHERE b.status='confirmed'")}
         result = []
         for hour in range(OPENING_HOUR, CLOSING_HOUR):
@@ -1993,6 +2033,7 @@ def main():
     server.store = store
     server.secure_cookie = args.secure_cookie
     server.email_delivery = EmailDelivery()
+    store.same_day_email_enabled = server.email_delivery.configured
     server.google = google_auth.GoogleOAuth()
     server.microsoft = microsoft_auth.MicrosoftOAuth()
     try:
