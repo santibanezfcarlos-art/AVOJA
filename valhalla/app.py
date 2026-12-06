@@ -45,7 +45,10 @@ CHRISTMAS_PRICE = 9990
 
 
 def christmas_offer(c):
-    stock = os.environ.get('VALHALLA_CHRISTMAS_STOCK', '')
+    stock = os.environ.get('VALHALLA_CHRISTMAS_STOCK', 'unlimited')
+    offer = {'id': CHRISTMAS_PLAN, 'hours': CHRISTMAS_HOURS, 'price': CHRISTMAS_PRICE}
+    if stock == 'unlimited':
+        return offer
     if not re.fullmatch(r'[1-9][0-9]{0,6}', stock):
         return None
     reserved = c.execute("""
@@ -54,7 +57,7 @@ def christmas_offer(c):
           AND (state IN ('creating', 'approved') OR (token IS NOT NULL AND state != 'rejected'))
     """, (CHRISTMAS_HOURS, CHRISTMAS_PRICE)).fetchone()[0]
     if reserved < int(stock):
-        return {'id': CHRISTMAS_PLAN, 'hours': CHRISTMAS_HOURS, 'price': CHRISTMAS_PRICE}
+        return offer
 
 
 SESSION_MINUTES = 55
@@ -959,7 +962,7 @@ class Store:
     def discount_quote(self, c, catalog, code='', *, live_sale=False):
         if str(catalog) == CHRISTMAS_PLAN:
             if not live_sale or not christmas_offer(c):
-                raise Problem('La promoción ya no tiene stock disponible.', 409)
+                raise Problem('La promoción ya no está disponible por falta de stock o porque está desactivada.', 409)
             if code:
                 raise Problem('Esta promoción ya incluye el descuento.')
             return {'code': '', 'percent': 0, 'original_price': CHRISTMAS_PRICE,
