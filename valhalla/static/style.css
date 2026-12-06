@@ -484,3 +484,15 @@ dialog:has(.room-photo-full){width:min(880px,calc(100% - 28px));max-height:90dvh
   .welcome-layout .auth-story .brand img { width: 160px; height: 160px; top: -29px; left: -12px; }
   .welcome-layout .welcome-actions .btn { padding-inline: 12px; }
 }
+
+.gallery-plan-promo td { background: #e9f1e4; }
+.gallery-plan-promo-label { display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; margin-left: 4px; }
+.gallery-plan-promo-label img { display: block; }
+.gallery-plan-promo-label span {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #ccdfc5;
+  color: #244e39;
+  font-size: .72rem;
+  font-weight: 700;
+}
