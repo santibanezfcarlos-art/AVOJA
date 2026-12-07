@@ -732,6 +732,10 @@ function purchaseModal(plan, resumeId=null){
   if(!rules?.items?.length){toast('No se pudieron cargar las normas. Actualiza la página antes de comprar.');return;}
   const live=state.webpay_mode==='production',validation=plan.id==='validation_50';
   const bank=['integration','production'].includes(state.webpay_mode);
+  if (live && !validation && !state.user.purchase_documents_approved) {
+    toast('Para comprar, envía tu carnet y certificado de título desde Documentación y espera su aprobación en esta cuenta.');
+    return;
+  }
   if(bank&&!state.user.email_verified){toast('Confirma tu correo antes de comprar.');return;}
   const existingPayment=state.payments.find(p=>p.id===resumeId),existingPlan=existingPayment?state.packages.find(p=>p.id===existingPayment.package_id):null;
   let appliedCode=existingPlan?.discount_code||'';

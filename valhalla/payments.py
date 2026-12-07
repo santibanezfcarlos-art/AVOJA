@@ -203,6 +203,8 @@ class PaymentService:
             if validation:
                 if self.mode!='production' or user['role']!='admin' or user['email']!=ADMIN_EMAIL or discount_code:raise PaymentError('La validación de $50 es exclusiva del administrador en producción, sin descuentos.',403)
             elif self.mode=='production' and not c.execute('SELECT 1 FROM webpay_live_settings WHERE id=1 AND sales_enabled=1 AND commerce_code=?',(self.gateway.commerce_code,)).fetchone():raise PaymentError('Las compras están temporalmente pausadas. Contacta a administración.',409)
+            if self.mode == 'production' and not validation and not self.store.purchase_documents_approved(c, uid):
+                raise PaymentError('Para comprar, debes tener el carnet y el certificado de título aprobados en esta cuenta.', 403)
             if resume_payment_id is not None:
                 if type(resume_payment_id) is not int:raise PaymentError('Compra inválida.',400)
                 pending=c.execute('SELECT * FROM payment_attempts WHERE id=? AND user_id=?',(resume_payment_id,uid)).fetchone()

@@ -569,6 +569,13 @@ class Store:
         row = c.execute("SELECT status FROM documents WHERE user_id=? AND kind='identity' ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
         return bool(row and row['status'] == 'approved')
 
+    def purchase_documents_approved(self, c, uid):
+        approved = c.execute("""SELECT COUNT(*) FROM documents
+            WHERE status='approved' AND id IN (
+                SELECT MAX(id) FROM documents WHERE user_id=? AND kind IN ('identity','degree') GROUP BY kind
+            )""", (uid,)).fetchone()[0]
+        return approved == 2
+
     def professional_verified(self, c, uid):
         if self.can_book_parallel(c,uid):return True
         if self.personally_approved(c,uid):return True
@@ -835,6 +842,7 @@ class Store:
             profile['management_access'] = self.management_access(c,user['id'])
             profile['can_cancel_reservations'] = profile['management_access'] and user['email'] in (ADMIN_EMAIL, DEFAULT_MANAGEMENT_EMAIL)
             profile['same_day_access_ready'] = self.same_day_access_ready(c, now().astimezone(CHILE).date())
+            profile['purchase_documents_approved'] = self.purchase_documents_approved(c, user['id'])
             profile['profile_required'] = user['role']=='professional' and not 2<=len(user['specialty'].strip())<=100
             profile['microsoft_linked'] = bool(c.execute('SELECT 1 FROM microsoft_accounts WHERE user_id=?',(user['id'],)).fetchone())
             profile['google_linked'] = bool(c.execute('SELECT 1 FROM google_accounts WHERE user_id=?',(user['id'],)).fetchone())

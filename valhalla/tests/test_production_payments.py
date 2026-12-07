@@ -21,10 +21,30 @@ class ProductionPayments(unittest.TestCase):
         self.admin=self.store.session(self.store.login({'email':ADMIN_EMAIL,'password':'ProductionAdmin2026!'}))['id']
         self.uid=self.store.register({'name':'Profesional Real','email':'real@example.cl','specialty':'Psicología','password':'ProductionPro2026!'})
         token,_=self.store.issue_email_token(self.uid);self.store.confirm_email(token)
+        with self.store.connection(True) as c:
+            for kind in ('identity', 'degree'):
+                c.execute("""INSERT INTO documents(user_id,filename,mime,content,status,created_at,kind)
+                    VALUES(?,'test.pdf','application/pdf',?,'approved','2026-11-01',?)""", (self.uid,b'%PDF test',kind))
         self.gateway=FakeProductionGateway();self.service=PaymentService(self.store,self.gateway);self.rules={'accepted':True,'version':RULES_VERSION}
     def validation(self):return self.service.create(self.admin,'validation_50','production-validation-123456',self.rules,'',50)
     def enable(self):
         checkout=self.validation();self.service.returned({'token_ws':checkout['token']});self.service.set_live_sales(self.admin,{'enabled':True,'confirmed':True});return checkout
+    def test_same_name_and_different_email_requires_own_documents(self):
+        self.enable()
+        uid = self.store.register({'name':'Profesional Real','email':'new@example.cl',
+                                   'specialty':'Psicología','password':'ProductionPro2026!'})
+        token, _ = self.store.issue_email_token(uid)
+        self.store.confirm_email(token)
+        with self.assertRaisesRegex(PaymentError, 'aprobados en esta cuenta'):
+            self.service.create(uid, '1', 'separate-email-checkout-123', self.rules)
+        checkout = self.service.create(self.uid, '1', 'verified-email-checkout-123', self.rules)
+        with self.store.connection(True) as c:
+            c.execute('DELETE FROM documents WHERE user_id=?', (self.uid,))
+        self.service.returned({'token_ws':checkout['token']})
+        with self.store.connection() as c:
+            package = c.execute('SELECT status,remaining FROM packages WHERE user_id=?', (self.uid,)).fetchone()
+            self.assertEqual(tuple(package), ('paid', 1))
+
     def test_production_requires_explicit_credentials_and_fixed_destination(self):
         env={'VALHALLA_WEBPAY_MODE':'production','VALHALLA_WEBPAY_COMMERCE_CODE':'597000000001','VALHALLA_WEBPAY_API_KEY':'synthetic-private-test-key','VALHALLA_PUBLIC_URL':'https://valhallaoffice.cl'}
         with patch.dict(os.environ,env,clear=True):
