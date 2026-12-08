@@ -570,6 +570,8 @@ class Store:
         return bool(row and row['status'] == 'approved')
 
     def purchase_documents_approved(self, c, uid):
+        if self.personally_approved(c, uid):
+            return True
         approved = c.execute("""SELECT COUNT(*) FROM documents
             WHERE status='approved' AND id IN (
                 SELECT MAX(id) FROM documents WHERE user_id=? AND kind IN ('identity','degree') GROUP BY kind
