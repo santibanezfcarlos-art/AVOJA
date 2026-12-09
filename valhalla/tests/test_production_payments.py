@@ -29,6 +29,24 @@ class ProductionPayments(unittest.TestCase):
     def validation(self):return self.service.create(self.admin,'validation_50','production-validation-123456',self.rules,'',50)
     def enable(self):
         checkout=self.validation();self.service.returned({'token_ws':checkout['token']});self.service.set_live_sales(self.admin,{'enabled':True,'confirmed':True});return checkout
+    def test_migrated_professional_can_buy_with_existing_validation(self):
+        from app import CHRISTMAS_PLAN
+        self.enable()
+        with self.store.connection(True) as c:
+            c.execute('DELETE FROM documents WHERE user_id=?', (self.uid,))
+        self.store.import_legacy(self.admin, {
+            'email': 'real@example.cl', 'name': 'Profesional Real',
+            'reference': 'previous-platform-123', 'sessions': 0, 'identity_confirmed': True
+        })
+        checkout = self.service.create(self.uid, CHRISTMAS_PLAN, 'legacy-christmas-order-123', self.rules, '', 9990)
+        self.service.returned({'token_ws': checkout['token']})
+        with self.store.connection(True) as c:
+            package = c.execute('SELECT remaining,price FROM packages WHERE user_id=?', (self.uid,)).fetchone()
+            self.assertEqual(tuple(package), (3, 9990))
+            c.execute('UPDATE legacy_imports SET identity_valid=0 WHERE user_id=?', (self.uid,))
+        with self.assertRaises(PaymentError):
+            self.service.create(self.uid, '1', 'revoked-legacy-order-123', self.rules)
+
     def test_same_name_and_different_email_requires_own_documents(self):
         self.enable()
         uid = self.store.register({'name':'Profesional Real','email':'new@example.cl',
