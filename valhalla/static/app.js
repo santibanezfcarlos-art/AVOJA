@@ -727,11 +727,25 @@ function bindDiscounts(){
   document.querySelectorAll('[data-discount-edit]').forEach(b=>b.onclick=()=>{const d=adminData.discount_codes.find(d=>d.code===b.dataset.discountEdit);form.elements.code.value=d.code;form.elements.percent.value=d.percent;form.elements.percent.focus();});
   document.querySelectorAll('[data-discount-toggle]').forEach(b=>b.onclick=async()=>{b.disabled=true;const d=adminData.discount_codes.find(d=>d.code===b.dataset.discountToggle);try{await api('admin/discounts',{code:d.code,percent:d.percent,active:!d.active});await reload();}catch(e){toast(e.message);b.disabled=false;}});
 }
-function purchaseModal(plan, resumeId=null){
+async function purchaseModal(plan, resumeId=null){
   const rules=state.purchase_rules;
   if(!rules?.items?.length){toast('No se pudieron cargar las normas. Actualiza la página antes de comprar.');return;}
   const live=state.webpay_mode==='production',validation=plan.id==='validation_50';
   const bank=['integration','production'].includes(state.webpay_mode);
+  if (bank && (!state.user.email_verified || (live && !validation && !state.user.purchase_documents_approved))) {
+    const accountId = state.user.id;
+    try {
+      const fresh = await api('me');
+      if (fresh.user.id !== accountId || state?.user.id !== accountId) {
+        toast('Tu sesión cambió. Actualiza la página antes de comprar.');
+        return;
+      }
+      state.user = fresh.user;
+    } catch (error) {
+      toast(error.message);
+      return;
+    }
+  }
   if (live && !validation && !state.user.purchase_documents_approved) {
     toast('Para comprar, envía tu carnet y certificado de título desde Documentación y espera su aprobación en esta cuenta.');
     return;
