@@ -14,7 +14,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager, nullcontext
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.cookies import SimpleCookie, CookieError
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -160,9 +160,12 @@ def earliest_booking_start():
     return datetime(day.year, day.month, day.day, tzinfo=CHILE)
 
 
+BOX_1_BLOCK_START = date(2027, 1, 2)
+
+
 def weekly_box_blocked(box, start):
     local = start.astimezone(CHILE)
-    return box == 1 and (
+    return box == 1 and local.date() >= BOX_1_BLOCK_START and (
         (local.weekday() in (1, 2) and 16 <= local.hour < 21)
         or (local.weekday() == 4 and 11 <= local.hour < 18)
     )
