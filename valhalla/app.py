@@ -160,6 +160,14 @@ def earliest_booking_start():
     return datetime(day.year, day.month, day.day, tzinfo=CHILE)
 
 
+def weekly_box_blocked(box, start):
+    local = start.astimezone(CHILE)
+    return box == 1 and (
+        (local.weekday() in (1, 2) and 16 <= local.hour < 21)
+        or (local.weekday() == 4 and 11 <= local.hour < 18)
+    )
+
+
 def stamp(value):
     return value.astimezone(timezone.utc).isoformat(timespec='seconds')
 
@@ -985,7 +993,7 @@ class Store:
             boxes = []
             for box in range(1,4):
                 booking = occupied.get((box, stamp(start)))
-                cell = {'box': box, 'available': not booking and start.astimezone(timezone.utc) >= earliest}
+                cell = {'box': box, 'available': not booking and not weekly_box_blocked(box, start) and start.astimezone(timezone.utc) >= earliest}
                 if include_names and booking:
                     end = start + timedelta(minutes=SESSION_MINUTES)
                     booking['end'] = stamp(end)
@@ -1174,6 +1182,8 @@ class Store:
 
     def reserve_one(self, c, uid, box, start, receipt_balance=None, rules_acceptance=None):
         self.parse_slot(start,uid,c)
+        if weekly_box_blocked(box, datetime.fromisoformat(start)):
+            raise Problem('El box está bloqueado en ese horario. Elige otro box u horario.', 409)
         if not self.can_book_parallel(c,uid) and c.execute("SELECT id FROM bookings WHERE user_id=? AND start=? AND status='confirmed'", (uid, start)).fetchone():
             raise Problem('Ya tienes una reserva a esa hora.', 409)
         package=c.execute("SELECT * FROM packages WHERE user_id=? AND status='paid' AND remaining>0 ORDER BY id LIMIT 1",(uid,)).fetchone()
@@ -1250,6 +1260,8 @@ class Store:
                 if booking['status'] != 'confirmed' or (booking['modifications'] >= 1 and not owner):
                     raise Problem('Esta reserva ya no admite modificaciones.', 409)
                 start = self.parse_slot(body.get('start'), uid, c, rescheduling=booking)
+                if weekly_box_blocked(box, datetime.fromisoformat(start)):
+                    raise Problem('El box está bloqueado en ese horario. Elige otro box u horario.', 409)
                 cutoff = now() + (timedelta(0) if owner else timedelta(hours=2))
                 if datetime.fromisoformat(booking['start']) < cutoff or datetime.fromisoformat(start) < cutoff:
                     raise Problem('Solo puedes modificar reservas que todavía no hayan comenzado.' if owner else 'El cambio requiere al menos dos horas de anticipación para ambos horarios.', 409)
